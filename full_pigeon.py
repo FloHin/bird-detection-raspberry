@@ -10,12 +10,16 @@ import argparse
 import cv2
 import numpy as np
 import sys
-import time
 from threading import Thread
 import importlib.util
 from picamera2 import Picamera2
-from time import sleep
 
+pkg = importlib.util.find_spec('tflite_runtime')
+if pkg:
+	from tflite_runtime.interpreter import Interpreter
+else:
+	from tensorflow.lite.python.interpreter import Interpreter
+	
 # constants for GPIO pins
 PIN_LED_RED  = 22 # 15
 PIN_LED_GREEN  = 17 # 11
@@ -38,10 +42,9 @@ parser.add_argument('--resolution', help='Desired webcam resolution in WxH. If t
                     default='1280x720')
 					
 args = parser.parse_args()					
-MIN_CONFIDENCE = float(args.threshold)
 resW, resH = args.resolution.split('x')
 IMG_W, IMG_H = int(resW), int(resH)
-
+MIN_CONFIDENCE = float(args.threshold)
 
 
 class App:
@@ -66,11 +69,7 @@ class App:
 	def prepare_tensorflow(self):
 		# Import TensorFlow libraries
 		# If tflite_runtime is installed, import interpreter from tflite_runtime, else import from regular tensorflow
-		pkg = importlib.util.find_spec('tflite_runtime')
-		if pkg:
-			from tflite_runtime.interpreter import Interpreter
-		else:
-			from tensorflow.lite.python.interpreter import Interpreter
+		
 
 		CWD_PATH = os.getcwd()
 		PATH_TO_CKPT = os.path.join(CWD_PATH,MODEL_NAME,GRAPH_NAME)
@@ -87,14 +86,16 @@ class App:
 
 		# Load the Tensorflow Lite model.
 
-		print("Load Model")
+		print("Load Model %s" % PATH_TO_CKPT)
 		self.interpreter = Interpreter(model_path=PATH_TO_CKPT)
-			
+		self.interpreter.allocate_tensors()
+	
 		# Get model details
 		self.model_input_details = self.interpreter.get_input_details()
 		self.model_output_details = self.interpreter.get_output_details()
 		self.model_height = self.model_input_details[0]['shape'][1]
 		self.model_width = self.model_input_details[0]['shape'][2]
+		# Get model details
 
 		self.floating_model = (self.model_input_details[0]['dtype'] == np.float32)
 
@@ -192,6 +193,7 @@ class App:
 					frame_resized = cv2.resize(frame_rgb, (self.model_width, self.model_height))
 					input_data = np.expand_dims(frame_resized, axis=0)
 
+					self.save_frame_with_conditions(frame, has_bird, has_person)
 					# Normalize pixel values if using a floating model (i.e. if model is non-quantized)
 					if self.floating_model:
 						input_data = (np.float32(input_data) - self.model_input_mean) / self.model_input_std
@@ -201,26 +203,26 @@ class App:
 					self.interpreter.invoke()
 					
 					# Retrieve detection results
-					boxes = interpreter.get_tensor(self.model_output_details[self.model_boxes_idx]['index'])[0] # Bounding box coordinates of detected objects
-					classes = interpreter.get_tensor(self.model_output_details[self.model_classes_idx]['index'])[0] # Class index of detected objects
-					scores = interpreter.get_tensor(self.model_output_details[self.model_scores_idx]['index'])[0] # Confidence of detected objects
+					boxes = self.interpreter.get_tensor(self.model_output_details[self.model_boxes_idx]['index'])[0] # Bounding box coordinates of detected objects
+					classes = self.interpreter.get_tensor(self.model_output_details[self.model_classes_idx]['index'])[0] # Class index of detected objects
+					scores = self.interpreter.get_tensor(self.model_output_details[self.model_scores_idx]['index'])[0] # Confidence of detected objects
 
 					print("experiment %d: has %d results" % (experiments, len(scores)))
 					# Loop over all detections and draw detection box if confidence is above minimum threshold
 					for i in range(len(scores)):
-						if ((scores[i] > min_conf_threshold) and (scores[i] <= 1.0)):
+						if ((scores[i] > MIN_CONFIDENCE) and (scores[i] <= 1.0)):
 						
+							# Draw label
+							object_name = labels[int(classes[i])] # Look up object name from "labels" array using class index
+							object_score = int(scores[i]*100)
+							draw_labels(frame, object_name, object_score, boxes[i])
+							
 							if object_name == "bird":
 								print("Bird found!!!")
 								has_bird = True
 							if object_name == "person":
 								print("Person found...")
 								has_person = True
-
-							# Draw label
-							object_name = labels[int(classes[i])] # Look up object name from "labels" array using class index
-							object_score = int(scores[i]*100)
-							draw_labels(frame, object_name, object_score, boxes[i])
 
 					# Draw framerate in corner of frame
 					cv2.putText(frame,'FPS: {0:.2f}'.format(self.frame_rate_calc),(30,50),cv2.FONT_HERSHEY_SIMPLEX,1,(255,255,0),2,cv2.LINE_AA)
@@ -234,7 +236,9 @@ class App:
 					self.frame_rate_calc = 1/time1
 					
 					experiments = experiments - 1
-					save_frame_with_conditions(frame, has_bird, has_person)
+					self.save_frame_with_conditions(frame, has_bird, has_person)
+					if person or (bird and experiments > 3):
+						break
 				
 				print("Finished with has_bird=%s has_person=%s" % (has_bird, has_person))
 				
@@ -277,8 +281,8 @@ class App:
 			return False
 
 		# Create timestamped filename
-		now = datetime.now()
-		timestamp = now.strftime("%Y-%m-%d_%H%M%S")
+		ts = time.time()
+		timestamp = datetime.datetime.fromtimestamp(ts).strftime('%Y-%m-%d_%H%M%S')
 		bird = "bird" if has_bird else "nobird"
 		person = "person" if has_person else "noperson"
 		filename = f"{timestamp}_motion_{bird}_{person}.jpg"
@@ -290,8 +294,9 @@ class App:
 		return True
 
 app = App()
-app.prepare_tensorflow()
 app.prepare_camera()
+app.prepare_tensorflow()
+
 
 while True:
 	app.run_main_loop()
