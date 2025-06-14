@@ -178,11 +178,11 @@ class App:
 				
 				self.picam2.start()
 
-				experiments = 0
+				experiments = 10
 				has_bird = False
 				has_person = False
 				
-				while experiments < 20:
+				while experiments > 0:
 					print("experiment %d" % experiments)
 					frame1 = self.picam2.capture_array()
 					t1 = cv2.getTickCount()
@@ -213,9 +213,9 @@ class App:
 						if ((scores[i] > MIN_CONFIDENCE) and (scores[i] <= 1.0)):
 						
 							# Draw label
-							object_name = labels[int(classes[i])] # Look up object name from "labels" array using class index
+							object_name = self.labels[int(classes[i])] # Look up object name from "labels" array using class index
 							object_score = int(scores[i]*100)
-							draw_labels(frame, object_name, object_score, boxes[i])
+							self.draw_labels(frame, object_name, object_score, boxes[i])
 							
 							if object_name == "bird":
 								print("Bird found!!!")
@@ -228,21 +228,21 @@ class App:
 					cv2.putText(frame,'FPS: {0:.2f}'.format(self.frame_rate_calc),(30,50),cv2.FONT_HERSHEY_SIMPLEX,1,(255,255,0),2,cv2.LINE_AA)
 
 					# All the results have been drawn on the frame, so it's time to display it.
-					cv2.imshow('Object detector', frame)
+					# cv2.imshow('Object detector', frame)
 
 					# Calculate framerate
 					t2 = cv2.getTickCount()
-					time1 = (t2-t1)/freq
+					time1 = (t2-t1)/self.freq
 					self.frame_rate_calc = 1/time1
 					
 					experiments = experiments - 1
 					self.save_frame_with_conditions(frame, has_bird, has_person)
-					if person or (bird and experiments > 3):
-						break
+					if has_person or (has_bird and experiments > 5):
+						experiments = 0
 				
 				print("Finished with has_bird=%s has_person=%s" % (has_bird, has_person))
 				
-				picam2.stop()
+				self.picam2.stop()
 				if has_bird:
 					self.has_alarm = True
 					self.led_alarm.on()
