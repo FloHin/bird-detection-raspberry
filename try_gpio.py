@@ -14,7 +14,6 @@ pin_btn_blue = 10 # 19
 pin_btn_green = 9 # 21
 PIN_BUZZER = 5 #29
 
-# Initialisierung von GPIO17 als LED (Ausgang)
 led1 = LED(pin_led_green)
 led1.on()
 led2 = LED(pin_led_yellow)
@@ -22,10 +21,8 @@ led2.on()
 led3 = LED(pin_led_red)
 led3.on()
 
-# 5 Sekunden warten
 sleep(3)
 
-# LED ausschalten
 led1.off()
 
 buzzer = TonalBuzzer(PIN_BUZZER)
