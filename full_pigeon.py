@@ -1,5 +1,5 @@
 # Bibliotheken laden
-from gpiozero import Button, LED, MotionSensor
+from gpiozero import Button, LED, MotionSensor, TonalBuzzer
 from time import sleep
 import random
 from signal import pause
@@ -14,7 +14,15 @@ from threading import Thread
 import importlib.util
 from picamera2 import Picamera2
 import csv
+from dotenv import load_dotenv
+import requests
+
 print("Start python...")
+
+load_dotenv()
+
+TELEGRAM_API_BOT = os.getenv('TELEGRAM_API_BOT')
+TELEGRAM_API_USER_ID = os.getenv('TELEGRAM_API_USER_ID')
 
 # constants for GPIO pins
 PIN_LED_RED  = 22 # 15
@@ -23,6 +31,7 @@ PIN_LED_YELLOW  = 27 #13
 PIN_BTN_BLUE = 10 # 19
 PIN_BTN_GREEN = 9 # 21
 PIN_MOTION_SENSOR = 23 # 16
+PIN_BUZZER = 5 #29
 
 # model constants
 MODEL_NAME = "Sample_TFLite_model"
@@ -53,6 +62,7 @@ class App:
 			self.btn_detection = Button(PIN_BTN_GREEN)
 			self.btn_debug = Button(PIN_BTN_BLUE)
 			self.motion_sensor = MotionSensor(PIN_MOTION_SENSOR, threshold=0.3)
+			self.buzzer = TonalBuzzer(PIN_BUZZER)
 			self.do_detect = False
 			self.repeat = True
 			self.has_motion = False
@@ -64,6 +74,7 @@ class App:
 			self.btn_debug.when_pressed = self.pressed_btn_debug
 			self.csv_path = os.path.join(DATA_DIR, 'detections_log.csv')
 			self._init_csv()
+			self.buzz()
 		except Exception as e:
 			print(f"Error initializing hardware: {e}")
 			sys.exit(1)
@@ -129,9 +140,11 @@ class App:
 				self.model_boxes_idx, self.model_classes_idx, self.model_scores_idx = 0, 1, 2
 		except ImportError as e:
 			print(f"Error importing TensorFlow Lite: {e}")
+			self.send_message("Pigeon.py crashed with tflite")
 			sys.exit(1)
 		except Exception as e:
 			print(f"Unexpected error preparing TensorFlow: {e}")
+			self.send_message("Pigeon.py crashed with tflite")
 			sys.exit(1)
 	
 	def prepare_camera(self):
@@ -141,6 +154,7 @@ class App:
 			self.freq = cv2.getTickFrequency()
 		except Exception as e:
 			print(f"Error initializing camera: {e}")
+			self.send_message("Pigeon.py crashed with camera")
 			sys.exit(1)
 
 	def pressed_btn_debug(self):
@@ -207,6 +221,10 @@ class App:
 			print(f"Error during cleanup: {e}")
 			
 			
+	def send_message(self, message):
+		url = f"https://api.telegram.org/bot{TELEGRAM_API_BOT}/sendMessage?chat_id={TELEGRAM_API_USER_ID}&text={message}"
+		print(requests.get(url).json()) # this sends the message
+
 	def run_main_loop(self):
 		if self.do_detect:
 			self.motion_sensor.wait_for_motion(10)
@@ -295,15 +313,20 @@ class App:
 					self.picam2.stop()
 				except Exception as e:
 				    print(f"Error during camera stopping: {e}")
-				if has_bird:
+				if has_bird and not has_person:
 					self.has_alarm = True
 					self.has_solution = False
 					self.led_alarm.on()
+					self.buzz()
+					self.send_message("Pigeon detected!")
 				else:
 					if self.has_alarm:
 						self.has_solution = True
+						self.send_message("Pigeon scared away!")
 					self.led_alarm.off()
 					self.has_alarm = False
+					
+				
 				self._update_csv(timed, has_bird, has_person, self.has_alarm, self.has_solution)
 							
 		else:
@@ -361,6 +384,15 @@ class App:
 				writer.writerow([timestamp, int(has_bird), int(has_person), int(has_alarm), int(has_solution)])
 		except Exception as e:
 			print(f"Error writing to CSV: {e}")			
+			
+	def buzz(self):
+		self.buzzer.play("A5")
+		sleep(1)
+		self.buzzer.play("F4")
+		sleep(1)
+		self.buzzer.play("A5")
+		sleep(1)
+		self.buzzer.stop()
 			
 if __name__ == "__main__":
 	try:
