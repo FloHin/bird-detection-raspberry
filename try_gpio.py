@@ -24,6 +24,8 @@ led3.on()
 sleep(3)
 
 led1.off()
+led2.off()
+led3.off()
 
 buzzer = TonalBuzzer(PIN_BUZZER)
 buzzer.play("A4")
@@ -42,13 +44,17 @@ def buzz():
 buzz()
 
 pir = MotionSensor(23)
-pir.wait_for_motion()
-print("Motion detected!")
+
 while True:
-	pir.wait_for_motion()
+	led1.on()
+	pir.wait_for_motion(5)
+	led1.off()
+	led2.on()
 	ts = time.time()
 	timed = datetime.datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S')
-	print("Motion detected. %s" %timed)
-	buzzer.play("A5")
-	sleep(0.2)
-	buzzer.stop()
+	print("Motion detected. %s value=%s" % (timed, pir.value))
+	if pir.value > 0.5:
+		led3.on()
+	sleep(0.5)
+	led2.off()
+	led3.off()

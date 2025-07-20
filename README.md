@@ -42,6 +42,11 @@ TELEGRAM_API_BOT=xxxx
 TELEGRAM_API_USER_ID=yyyy
 ```
 
+## Fetch a tflite model
+
+save in a new folder "Sample_TFLite_model" and put the detect.tflite and labelmap.txt inside.
+
+
 # Hardware setup
 
 ## Shopping list
@@ -112,3 +117,26 @@ TELEGRAM_API_USER_ID=yyyy
 ```
 
 and run that script. You should receive a message 
+
+# RUN!
+
+start the ``detect_birds.py`` on your commandline.
+
+Run the script next to its needed tflite model:
+```
+MODEL_NAME = "Sample_TFLite_model"
+GRAPH_NAME = "detect.tflite"
+LABELMAP_NAME = "labelmap.txt"
+```
+
+**Attention**! There two modes to start the script
+
+1. with UI for debug reasons which NEEDS an X11 ready to show the camera view
+2. headless, without UI, as the script which can run from a terminal or a crontab
+
+## arguments
+
+* --threshold 0.5: Minimum confidence threshold for displaying detected objects. defaults to 0.5
+* --resolution 1280x720: Desired webcam resolution in WxH. If the webcam does not support the resolution entered, errors may occur. defaults to 1280x720
+* --motion-range 0.3: Sets the threshold for the motion sensor
+* --with-ui: Starts the script assuming it can run in a X11 context. Will fail when started per SSH terminal.
